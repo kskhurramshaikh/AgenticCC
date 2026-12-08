@@ -3,8 +3,10 @@
 A Render API key can reach every service in the account (NEXUS, DataOS, ...), so these tools never take
 raw service IDs. They look services up by name, inside RENDER_WORKSPACE_ID only, and refuse any service
 whose name doesn't start with RENDER_SERVICE_PREFIX (default "acc-").
-• Read (no approval): list services, service info + recent deploys, logs, env var KEYS (values never shown)
+• Read (no approval): list services, service info + recent deploys, logs
 • Change (human Approve in Slack): trigger a deploy, set an env var
+The API key itself is a Render scoped key: services read, env vars WRITE-only (it can't read any secret
+values, on any service), deploys read + run, monitoring read. Nothing for databases, Key Value or billing.
 Infra changes themselves go through product/render.yaml (a Blueprint with autoSync): edit it, then the
 human-approved git push applies it.
 """
@@ -115,16 +117,6 @@ def make_server(agent_key: str, approve: Approve, render: "Render | None"):
         rows = d.get("logs", []) if isinstance(d, dict) else []
         return _ok("\n".join(f"{r.get('timestamp', '')[:19]} {r.get('message', '')}" for r in rows) or "No logs.")
 
-    @tool("render_env_keys", "List the environment variable NAMES set on an AgenticCC service (values are never shown).",
-          _schema(name_prop, ["name"]))
-    async def env_keys(args):
-        try:
-            s = await render.service(args["name"])
-            rows = await render.call("GET", f"/services/{s['id']}/env-vars", params={"limit": "100"})
-        except Exception as e:
-            return _err(str(e))
-        return _ok(", ".join(r["envVar"]["key"] for r in rows) or "No env vars.")
-
     @tool("render_deploy", "Trigger a deploy of an AgenticCC service (latest commit). Needs human Approve.",
           _schema({**name_prop, "clear_cache": {"type": "boolean"},
                    "reason": {"type": "string", "description": "why, shown to the approver"}}, ["name", "reason"]))
@@ -163,6 +155,6 @@ def make_server(agent_key: str, approve: Approve, render: "Render | None"):
             return _err(str(e))
         return _ok(f"Set {args['key']} on {s['name']}. Run render_deploy for it to take effect.")
 
-    tools = [list_services, service_info, logs, env_keys, deploy, set_env]
+    tools = [list_services, service_info, logs, deploy, set_env]
     return (create_sdk_mcp_server(name="render", version="1.0.0", tools=tools),
             [f"mcp__render__{t.name}" for t in tools])

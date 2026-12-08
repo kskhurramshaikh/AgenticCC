@@ -6,10 +6,10 @@ A team of seven AI agents builds AgenticCC with humans in the **AgenticCC** Slac
 |---|---|---|---|
 | **ACC Product** | Product owner: vision, scope, PRD. Goes first, accepts features | `docs/product/` | web research, diagrams, GitHub read |
 | **ACC Architect** | Lead architect: ADRs, reviews, blocks deviations | `docs/adr/`, `docs/architecture/`, `CLAUDE.md` | diagrams (C4/sequence/ER), Context7 docs, GitHub read + PR review, web research |
-| **ACC PM** | Plan, issues, milestones, board, standups | `docs/pm/` | GitHub issues/milestones/labels (write), Slack Lists board, Slack status canvas, Gantt diagrams |
+| **ACC PM** | Plan, issues, milestones, board, standups | `docs/pm/` | GitHub issues/milestones/labels, [AgenticCC Board](https://github.com/users/kskhurramshaikh/projects/1) (GitHub Projects), Google Sheets + AgenticCC calendar, Slack Lists + status canvas, Gantt diagrams |
 | **ACC Documentor** | Records everything | `docs/` (not ADRs), `README.md` | auto-journal, daily doc run, diagrams, Slack overview canvas, GitHub read |
 | **ACC Developer** | Implements to the architecture | code (not `docs/`) | `git_push` (human-approved), open/comment PRs, code search, Context7 docs |
-| **ACC Tester** | Tests and verification | test files | Playwright headless browser (needs Node.js), Context7 docs, PR read |
+| **ACC Tester** | Tests and verification | test files | Playwright headless browser (needs Node.js: `winget install OpenJS.NodeJS.LTS` then `npx -y playwright install chromium`), Context7 docs, PR read |
 | **ACC DevOps** | CI/CD, containers, deployments | `.github/`, `infra/`, Dockerfiles, … | Context7 docs, GitHub read (Render + Actions once credentials are added) |
 
 Every agent can read GitHub issues. Anything outside an agent's area, most shell commands, installs, deploys and pushes post **Approve / Deny** buttons for a human (`APPROVER_IDS`).

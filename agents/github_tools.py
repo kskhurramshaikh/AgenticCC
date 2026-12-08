@@ -202,6 +202,9 @@ def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_r
 
         tools += [gh_create_issue, gh_update_issue, gh_comment_issue, gh_create_milestone, gh_create_label]
 
+    if agent_key == "pm" and tokens.get("pm_projects"):
+        tools += _project_tools(tokens["pm_projects"], repo_root)
+
     if agent_key == "developer" and tokens.get("developer"):
         dev = tokens["developer"]
 
@@ -258,3 +261,170 @@ def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_r
         return None, []
     return (create_sdk_mcp_server(name="github", version="1.0.0", tools=tools),
             [f"mcp__github__{t.name}" for t in tools])
+
+
+# ---------------- GitHub Projects (v2) board for ACC PM ----------------
+# Needs a classic token with the "project" scope (PM_PROJECTS_GITHUB_TOKEN); fine-grained tokens can't
+# manage user-owned Projects.
+GQL = "https://api.github.com/graphql"
+BOARD_FIELDS = {
+    "Owner": ["Product", "Architect", "PM", "Documentor", "Developer", "Tester", "DevOps", "Human"],
+    "Phase": ["1 Discovery", "2 Architecture", "3 Kickoff", "4 Build"],
+    "Priority": ["P0", "P1", "P2", "P3"],
+}
+COLORS = ["BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE", "GRAY"]
+
+
+async def _gql(token: str, query: str, variables: dict | None = None) -> dict:
+    async with aiohttp.ClientSession() as s:
+        async with s.post(GQL, json={"query": query, "variables": variables or {}},
+                          headers={"Authorization": f"Bearer {token}"}) as r:
+            body = await r.json(content_type=None)
+    if body.get("errors"):
+        raise RuntimeError("; ".join(e.get("message", "") for e in body["errors"]))
+    return body["data"]
+
+
+def _project_tools(token: str, repo_root: Path) -> list:
+    import json as _json
+    state_file = repo_root / "agents" / "state" / "pm_project.json"
+
+    def load() -> dict:
+        try:
+            return _json.loads(state_file.read_text())
+        except Exception:
+            return {}
+
+    def save(d: dict) -> None:
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(_json.dumps(d, indent=1))
+
+    async def fields(project_id: str) -> dict:
+        d = await _gql(token, """query($id:ID!){ node(id:$id){ ... on ProjectV2 { fields(first:50){ nodes{
+            ... on ProjectV2FieldCommon { id name dataType }
+            ... on ProjectV2SingleSelectField { id name options { id name } } } } } } }""", {"id": project_id})
+        return {f["name"]: f for f in d["node"]["fields"]["nodes"] if f}
+
+    async def project_id() -> str:
+        pid = load().get("id")
+        if not pid:
+            raise RuntimeError("Board not set up yet. Call gh_project_setup first.")
+        return pid
+
+    async def item_for_issue(pid: str, number: int) -> tuple[str, str]:
+        owner, name = _repo().split("/")
+        d = await _gql(token, """query($o:String!,$n:String!,$num:Int!){ repository(owner:$o,name:$n){
+            issue(number:$num){ id projectItems(first:20){ nodes{ id project{ id } } } } } }""",
+                       {"o": owner, "n": name, "num": number})
+        issue = d["repository"]["issue"]
+        if not issue:
+            raise RuntimeError(f"Issue #{number} not found")
+        for it in issue["projectItems"]["nodes"]:
+            if it["project"]["id"] == pid:
+                return issue["id"], it["id"]
+        return issue["id"], ""
+
+    @tool("gh_project_setup", "Create (once) the 'AgenticCC Board' GitHub Project, with fields "
+          "Status, Owner, Phase, Priority, Target date. Safe to call again; returns the board URL.",
+          _schema({"title": {"type": "string"}}, []))
+    async def gh_project_setup(args):
+        title = args.get("title") or "AgenticCC Board"
+        try:
+            st = load()
+            if not st.get("id"):
+                owner, name = _repo().split("/")
+                d = await _gql(token, """query($o:String!,$n:String!){ viewer{ id projectsV2(first:50){ nodes{ id number title url } } }
+                    repository(owner:$o,name:$n){ id } }""", {"o": owner, "n": name})
+                existing = [p for p in d["viewer"]["projectsV2"]["nodes"] if p["title"] == title]
+                if existing:
+                    proj = existing[0]
+                else:
+                    proj = (await _gql(token, """mutation($o:ID!,$t:String!){ createProjectV2(input:{ownerId:$o,title:$t}){
+                        projectV2{ id number title url } } }""", {"o": d["viewer"]["id"], "t": title}))["createProjectV2"]["projectV2"]
+                st = {"id": proj["id"], "number": proj["number"], "url": proj["url"], "title": proj["title"]}
+                save(st)
+            have = await fields(st["id"])
+            created = []
+            for fname, opts in BOARD_FIELDS.items():
+                if fname not in have:
+                    await _gql(token, """mutation($p:ID!,$n:String!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){
+                        createProjectV2Field(input:{projectId:$p,dataType:SINGLE_SELECT,name:$n,singleSelectOptions:$o}){ clientMutationId } }""",
+                               {"p": st["id"], "n": fname,
+                                "o": [{"name": o, "color": COLORS[i % len(COLORS)], "description": ""} for i, o in enumerate(opts)]})
+                    created.append(fname)
+            if "Target date" not in have:
+                await _gql(token, """mutation($p:ID!){ createProjectV2Field(input:{projectId:$p,dataType:DATE,name:"Target date"}){ clientMutationId } }""",
+                           {"p": st["id"]})
+                created.append("Target date")
+        except Exception as e:
+            return _err(str(e))
+        return _ok(f"Board ready: {st['url']}" + (f" (added fields: {', '.join(created)})" if created else ""))
+
+    @tool("gh_project_add_issue", "Add a GitHub issue to the AgenticCC Board.",
+          _schema({"number": {"type": "integer"}}, ["number"]))
+    async def gh_project_add_issue(args):
+        try:
+            pid = await project_id()
+            content_id, item = await item_for_issue(pid, args["number"])
+            if not item:
+                await _gql(token, """mutation($p:ID!,$c:ID!){ addProjectV2ItemById(input:{projectId:$p,contentId:$c}){ item{ id } } }""",
+                           {"p": pid, "c": content_id})
+        except Exception as e:
+            return _err(str(e))
+        return _ok(f"Issue #{args['number']} is on the board")
+
+    @tool("gh_project_set", "Set a board field for an issue: Status (Todo / In Progress / Done), Owner, Phase, "
+          "Priority (single-select option names) or 'Target date' (YYYY-MM-DD). Adds the issue to the board if needed.",
+          _schema({"number": {"type": "integer"}, "field": {"type": "string"}, "value": {"type": "string"}},
+                  ["number", "field", "value"]))
+    async def gh_project_set(args):
+        try:
+            pid = await project_id()
+            content_id, item = await item_for_issue(pid, args["number"])
+            if not item:
+                item = (await _gql(token, """mutation($p:ID!,$c:ID!){ addProjectV2ItemById(input:{projectId:$p,contentId:$c}){ item{ id } } }""",
+                                   {"p": pid, "c": content_id}))["addProjectV2ItemById"]["item"]["id"]
+            fs = await fields(pid)
+            f = fs.get(args["field"])
+            if not f:
+                return _err(f"No field '{args['field']}'. Fields: {', '.join(fs)}")
+            if f.get("options") is not None:
+                opt = next((o for o in f["options"] if o["name"].lower() == args["value"].lower()), None)
+                if not opt:
+                    return _err(f"'{args['value']}' isn't an option of {f['name']}: {', '.join(o['name'] for o in f['options'])}")
+                value = {"singleSelectOptionId": opt["id"]}
+            elif f.get("dataType") == "DATE":
+                value = {"date": args["value"][:10]}
+            elif f.get("dataType") == "NUMBER":
+                value = {"number": float(args["value"])}
+            else:
+                value = {"text": args["value"]}
+            await _gql(token, """mutation($p:ID!,$i:ID!,$f:ID!,$v:ProjectV2FieldValue!){
+                updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:$v}){ clientMutationId } }""",
+                       {"p": pid, "i": item, "f": f["id"], "v": value})
+        except Exception as e:
+            return _err(str(e))
+        return _ok(f"#{args['number']}: {args['field']} = {args['value']}")
+
+    @tool("gh_project_list", "List everything on the AgenticCC Board with its Status, Owner, Phase, Priority and Target date.",
+          _schema({}, []))
+    async def gh_project_list(args):
+        try:
+            pid = await project_id()
+            d = await _gql(token, """query($id:ID!){ node(id:$id){ ... on ProjectV2 { url items(first:100){ nodes{
+                content{ ... on Issue { number title state } ... on DraftIssue { title } }
+                fieldValues(first:20){ nodes{
+                  ... on ProjectV2ItemFieldSingleSelectValue { name field{ ... on ProjectV2FieldCommon { name } } }
+                  ... on ProjectV2ItemFieldDateValue { date field{ ... on ProjectV2FieldCommon { name } } } } } } } } } }""",
+                           {"id": pid})
+        except Exception as e:
+            return _err(str(e))
+        lines = []
+        for it in d["node"]["items"]["nodes"]:
+            c = it["content"] or {}
+            vals = {v["field"]["name"]: v.get("name") or v.get("date") for v in it["fieldValues"]["nodes"] if v and v.get("field")}
+            lines.append(f"#{c.get('number', '-')} {c.get('title', '')} | " +
+                         " | ".join(f"{k}: {vals.get(k, '-')}" for k in ("Status", "Owner", "Phase", "Priority", "Target date")))
+        return _ok(f"{d['node']['url']}\n" + ("\n".join(lines) or "Board is empty."))
+
+    return [gh_project_setup, gh_project_add_issue, gh_project_set, gh_project_list]

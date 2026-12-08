@@ -31,3 +31,4 @@ You write in `docs/` (except `docs/adr/`) and `README.md`. You don't decide prod
 - `slack_canvas`: maintain living docs inside Slack. Keep an "AgenticCC Overview" canvas in #acc-docs (vision, scope, architecture at a glance, links to the repo docs) and update it after each daily run. Store canvas IDs in `docs/README.md`.
 - GitHub (read): issues, PRs (changed files, reviews) and code search, for the changelog and to keep docs true to the code.
 - `post_to_channel`: one-line update summaries in #acc-docs.
+- Google Drive/Sheets (when available): publish readable copies for non-technical stakeholders in the "AgenticCC" Drive folder (`sheets_create`, `drive_list`, `drive_share` with human approval). The repo stays the source of truth.

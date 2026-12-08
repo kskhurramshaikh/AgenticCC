@@ -20,6 +20,7 @@ from slack_bolt.async_app import AsyncApp  # noqa: E402
 
 import extra_tools  # noqa: E402
 import git_sync  # noqa: E402
+import google_tools  # noqa: E402
 import github_tools  # noqa: E402
 import slack_tools  # noqa: E402
 from agent_runner import PRODUCT_DIR, run_turn  # noqa: E402
@@ -40,8 +41,10 @@ JOURNAL_DIR = PRODUCT_DIR / "docs" / "journal"
 
 # Secrets stay in this Python process. They're removed from os.environ so the agents' shells
 # (which inherit the environment) can never read Slack or GitHub tokens.
-GITHUB_TOKENS = {k: os.environ.pop(f"{k.upper()}_GITHUB_TOKEN", "").strip() for k in ("developer", "pm")}
+GITHUB_TOKENS = {k: os.environ.pop(f"{k.upper()}_GITHUB_TOKEN", "").strip() for k in ("developer", "pm", "pm_projects")}
 GITHUB_TOKENS = {k: v for k, v in GITHUB_TOKENS.items() if v and not v.endswith("...")}
+_G = {k: os.environ.pop(f"GOOGLE_{k}", "").strip() for k in ("CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN")}
+GOOGLE_AUTH = google_tools.GoogleAuth(_G["CLIENT_ID"], _G["CLIENT_SECRET"], _G["REFRESH_TOKEN"]) if all(_G.values()) else None
 SLACK_TOKENS = {s.key: (os.environ.pop(f"{s.key.upper()}_SLACK_BOT_TOKEN", ""),
                         os.environ.pop(f"{s.key.upper()}_SLACK_APP_TOKEN", "")) for s in SPECS}
 
@@ -252,14 +255,16 @@ class AgentBot:
             slack_srv, slack_names = slack_tools.make_server(self.client, self.spec.key)
             gh_srv, gh_names = github_tools.make_server(self.spec.key, approve, GITHUB_TOKENS, REPO_ROOT)
             dg_srv, dg_names = extra_tools.make_diagram_server(self.spec.key, PRODUCT_DIR)
+            go_srv, go_names = google_tools.make_server(self.spec.key, approve, GOOGLE_AUTH, STATE_DIR)
             ext_srvs, ext_allowed = extra_tools.external_servers(self.spec.key)
             servers = {"slack": slack_srv, **({"github": gh_srv} if gh_srv else {}),
-                       **({"diagrams": dg_srv} if dg_srv else {}), **ext_srvs}
+                       **({"diagrams": dg_srv} if dg_srv else {}), **({"google": go_srv} if go_srv else {}),
+                       **ext_srvs}
 
             ok = True
             try:
                 sid = await run_turn(self.spec, prompt, st.get("session"), post, approve,
-                                     servers, slack_names + gh_names + dg_names + ext_allowed)
+                                     servers, slack_names + gh_names + dg_names + go_names + ext_allowed)
                 self.state.set(key, session=sid, last_ts=event["ts"])
             except Exception as e:  # surface failures instead of going silent
                 ok = False
@@ -294,6 +299,15 @@ async def main() -> None:
         await b.start()
     log.info("Team online: %s", ", ".join(b.spec.name for b in bots))
     log.info("GitHub tools: %s", ", ".join(GITHUB_TOKENS) or "none (no tokens set)")
+    log.info("Google tools (PM: Sheets/Drive/Calendar, Documentor: Sheets/Drive): %s",
+             "on" if GOOGLE_AUTH else "off (set GOOGLE_CLIENT_ID/SECRET, run google_auth.py)")
+    import shutil
+    if os.getenv("PLAYWRIGHT_ENABLED", "1") == "1":
+        if shutil.which("npx"):
+            log.info("Tester browser (Playwright): on")
+        else:
+            log.warning("Tester browser (Playwright): OFF. Node.js/npx not found. Install Node.js LTS "
+                        "(winget install OpenJS.NodeJS.LTS), then run: npx -y playwright install chromium")
     by_key = {b.spec.key: b for b in bots}
     jobs = []
     if "documentor" in by_key and os.getenv("DOC_RUN_TIME"):

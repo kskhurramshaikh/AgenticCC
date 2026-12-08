@@ -5,3 +5,4 @@ __pycache__/
 agents/state/
 node_modules/
 .DS_Store
+.playwright-mcp/

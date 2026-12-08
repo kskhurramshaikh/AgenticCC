@@ -19,6 +19,7 @@ from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler 
 from slack_bolt.async_app import AsyncApp  # noqa: E402
 
 import extra_tools  # noqa: E402
+import git_sync  # noqa: E402
 import github_tools  # noqa: E402
 import slack_tools  # noqa: E402
 from agent_runner import PRODUCT_DIR, run_turn  # noqa: E402
@@ -43,6 +44,8 @@ GITHUB_TOKENS = {k: os.environ.pop(f"{k.upper()}_GITHUB_TOKEN", "").strip() for 
 GITHUB_TOKENS = {k: v for k, v in GITHUB_TOKENS.items() if v and not v.endswith("...")}
 SLACK_TOKENS = {s.key: (os.environ.pop(f"{s.key.upper()}_SLACK_BOT_TOKEN", ""),
                         os.environ.pop(f"{s.key.upper()}_SLACK_APP_TOKEN", "")) for s in SPECS}
+
+SYNC: "git_sync.GitSync | None" = None   # set in main() when the Developer GitHub token is present
 
 # Agent-to-agent turns per thread since a human last spoke. Shared by all agents (same process).
 _thread_hops: dict[str, int] = {}
@@ -263,6 +266,9 @@ class AgentBot:
                 log.exception("%s turn failed", self.spec.key)
                 await post(f":x: I hit an error: `{type(e).__name__}: {e}`")
 
+            if SYNC:
+                SYNC.poke()  # push docs / pull remote changes right after every turn
+
             try:
                 await self.client.reactions_remove(channel=channel, timestamp=event["ts"], name="eyes")
                 await self.client.reactions_add(channel=channel, timestamp=event["ts"],
@@ -302,6 +308,35 @@ async def main() -> None:
                            "Scheduled daily standup. Check GitHub issues and milestones, yesterday's journal and "
                            "recent threads; post the standup (done, in progress, blocked, decisions needed, risks) "
                            "in this thread, @mentioning only owners who must act."))
+    global SYNC
+    if GITHUB_TOKENS.get("developer") and (REPO_ROOT / ".git").exists():
+        announcer = by_key.get("developer") or bots[0]
+
+        async def dev_channel() -> str | None:
+            for c in (await announcer.client.conversations_list(types="public_channel,private_channel", limit=200))["channels"]:
+                if c["name"] == "acc-dev":
+                    return c["id"]
+            return None
+
+        async def notify(text: str) -> None:
+            cid = await dev_channel()
+            if cid:
+                await announcer.client.chat_postMessage(channel=cid, text=text)
+
+        async def ask_push(summary: str, details: str) -> bool:
+            cid = await dev_channel()
+            if not cid:
+                return False
+            msg = await announcer.client.chat_postMessage(
+                channel=cid, text=f":arrows_counterclockwise: *Git sync*: {summary}. Push them to GitHub?")
+            ok, _ = await announcer.broker.request(cid, msg["ts"], "git push (sync)", {"command": details})
+            return ok
+
+        SYNC = git_sync.GitSync(REPO_ROOT, GITHUB_TOKENS["developer"], notify, ask_push)
+        jobs.append(SYNC.run_forever(int(os.getenv("GIT_SYNC_INTERVAL", "300"))))
+        log.info("Git sync on: every %ss and after each agent turn", os.getenv("GIT_SYNC_INTERVAL", "300"))
+    else:
+        log.warning("Git sync off: needs DEVELOPER_GITHUB_TOKEN and a git repo at %s", REPO_ROOT)
     await asyncio.gather(asyncio.Event().wait(), *jobs)
 
 

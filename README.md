@@ -25,6 +25,15 @@ Every agent can read GitHub issues. Anything outside an agent's area, most shell
 - Every evening (`DOC_RUN_TIME`, PST) ACC Documentor turns the day's journal and git changes into real docs and posts a summary in #acc-docs.
 - ACC PM posts a weekday standup in #acc-briefs at `PM_STANDUP_TIME`.
 
+## Local ⇄ GitHub sync (automatic)
+While `app.py` runs, the local folder and GitHub are kept in sync every `GIT_SYNC_INTERVAL` seconds (default 5 min) and right after every agent turn:
+1. Changes under `product/docs/` (journal, PRD, ADRs, meeting notes, …) are committed automatically as `docs: auto-sync`.
+2. New commits on GitHub (merged PRs, web edits) are pulled with rebase; uncommitted local work is stashed and restored.
+3. Docs-only commits are pushed automatically. Commits that touch code wait for a human **Approve** in #acc-dev (set `GIT_AUTO_PUSH_CODE=1` to skip).
+4. On a conflict the pull is aborted (nothing lost) and #acc-dev gets an alert.
+
+Changes to the agent runtime itself (`agents/`, outside `product/docs/`) count as code, so they are pushed after approval too.
+
 ## Security
 - Slack and GitHub tokens stay in the Python process and are removed from the environment the agents' shells see.
 - GitHub tokens are fine-grained and scoped to this repo only: Developer has Contents read/write, PM has Issues read/write.

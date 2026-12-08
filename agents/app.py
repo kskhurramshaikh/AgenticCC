@@ -21,6 +21,7 @@ from slack_bolt.async_app import AsyncApp  # noqa: E402
 import extra_tools  # noqa: E402
 import git_sync  # noqa: E402
 import google_tools  # noqa: E402
+import render_tools  # noqa: E402
 import github_tools  # noqa: E402
 import slack_tools  # noqa: E402
 from agent_runner import PRODUCT_DIR, run_turn  # noqa: E402
@@ -45,6 +46,9 @@ GITHUB_TOKENS = {k: os.environ.pop(f"{k.upper()}_GITHUB_TOKEN", "").strip() for 
 GITHUB_TOKENS = {k: v for k, v in GITHUB_TOKENS.items() if v and not v.endswith("...")}
 _G = {k: os.environ.pop(f"GOOGLE_{k}", "").strip() for k in ("CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN")}
 GOOGLE_AUTH = google_tools.GoogleAuth(_G["CLIENT_ID"], _G["CLIENT_SECRET"], _G["REFRESH_TOKEN"]) if all(_G.values()) else None
+_RK = os.environ.pop("RENDER_API_KEY", "").strip()
+RENDER = (render_tools.Render(_RK, os.getenv("RENDER_WORKSPACE_ID", ""), os.getenv("RENDER_SERVICE_PREFIX", "acc-"))
+          if _RK and os.getenv("RENDER_WORKSPACE_ID") else None)
 SLACK_TOKENS = {s.key: (os.environ.pop(f"{s.key.upper()}_SLACK_BOT_TOKEN", ""),
                         os.environ.pop(f"{s.key.upper()}_SLACK_APP_TOKEN", "")) for s in SPECS}
 
@@ -256,15 +260,17 @@ class AgentBot:
             gh_srv, gh_names = github_tools.make_server(self.spec.key, approve, GITHUB_TOKENS, REPO_ROOT)
             dg_srv, dg_names = extra_tools.make_diagram_server(self.spec.key, PRODUCT_DIR)
             go_srv, go_names = google_tools.make_server(self.spec.key, approve, GOOGLE_AUTH, STATE_DIR)
+            rd_srv, rd_names = render_tools.make_server(self.spec.key, approve, RENDER)
             ext_srvs, ext_allowed = extra_tools.external_servers(self.spec.key)
             servers = {"slack": slack_srv, **({"github": gh_srv} if gh_srv else {}),
                        **({"diagrams": dg_srv} if dg_srv else {}), **({"google": go_srv} if go_srv else {}),
+                       **({"render": rd_srv} if rd_srv else {}),
                        **ext_srvs}
 
             ok = True
             try:
                 sid = await run_turn(self.spec, prompt, st.get("session"), post, approve,
-                                     servers, slack_names + gh_names + dg_names + go_names + ext_allowed)
+                                     servers, slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed)
                 self.state.set(key, session=sid, last_ts=event["ts"])
             except Exception as e:  # surface failures instead of going silent
                 ok = False
@@ -301,6 +307,8 @@ async def main() -> None:
     log.info("GitHub tools: %s", ", ".join(GITHUB_TOKENS) or "none (no tokens set)")
     log.info("Google tools (PM: Sheets/Drive/Calendar, Documentor: Sheets/Drive): %s",
              "on" if GOOGLE_AUTH else "off (set GOOGLE_CLIENT_ID/SECRET, run google_auth.py)")
+    log.info("Render tools (DevOps, services '%s*' only): %s", os.getenv("RENDER_SERVICE_PREFIX", "acc-"),
+             "on" if RENDER else "off (set RENDER_API_KEY and RENDER_WORKSPACE_ID)")
     import shutil
     if os.getenv("PLAYWRIGHT_ENABLED", "1") == "1":
         if shutil.which("npx"):

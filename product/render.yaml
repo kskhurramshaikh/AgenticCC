@@ -1,0 +1,19 @@
+# AgenticCC on Render, Blueprint (infrastructure as code). Owner: ACC DevOps, following ACC Architect.
+# Free plan only. Changing plans or adding paid resources needs a human approval and a stated monthly cost.
+# The Blueprint auto-syncs on pushes to main; only ACC Developer pushes, and every push is human-approved.
+services:
+  # Placeholder that proves repo -> Render deploys work. Replace once the architecture defines real services.
+  - type: web
+    name: acc-web
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: product/deploy/placeholder
+    buildCommand: echo "no build step"
+    startCommand: python -m http.server $PORT
+    healthCheckPath: /
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - product/deploy/placeholder/**

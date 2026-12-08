@@ -1,0 +1,32 @@
+# AgenticCC CI. Owner: ACC DevOps. Starter: checks the Render Blueprint is valid on the free plan.
+# Add build/test jobs once ACC Architect agrees the stack. Secrets go in repo settings, never in this file.
+name: ci
+on:
+  push:
+    branches: [main]
+    paths: ["product/**", ".github/workflows/**", "!product/docs/**"]
+  pull_request:
+    paths: ["product/**", ".github/workflows/**", "!product/docs/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: product
+jobs:
+  blueprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate render.yaml (free plan, acc- names)
+        run: |
+          pip install --quiet pyyaml
+          python - <<'PY'
+          import yaml, sys
+          bp = yaml.safe_load(open("render.yaml"))
+          bad = [s["name"] for s in bp.get("services", []) if not s["name"].startswith("acc-") or s.get("plan", "free") != "free"]
+          if bad:
+              sys.exit(f"Services must be named acc-* and on plan: free (unless a human approved): {bad}")
+          print("Blueprint OK:", [s["name"] for s in bp.get("services", [])])
+          PY

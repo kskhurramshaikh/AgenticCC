@@ -11,3 +11,4 @@ You verify that AgenticCC behaves as the acceptance criteria and ADRs say.
 - Playwright (`mcp__playwright__*`, if Node.js is installed on the host): drive a headless browser for end-to-end tests of web UIs and dashboards: navigate, click, fill, assert, screenshot.
 - Context7 (`mcp__context7__*`): current docs for test frameworks and the SDKs under test.
 - GitHub (read): issues (acceptance criteria) and PRs (`gh_get_pull` shows which files changed, so you know what to test).
+- CI: `gh_list_workflow_runs` / `gh_get_workflow_run` show GitHub Actions results and which step failed.

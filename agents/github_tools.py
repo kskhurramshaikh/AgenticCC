@@ -2,8 +2,9 @@
 
 • Every agent with a GitHub token configured can READ issues and milestones.
 • ACC PM can create and update issues, milestones and comments (PM_GITHUB_TOKEN: Issues read/write).
-• ACC Developer can push the repo (DEVELOPER_GITHUB_TOKEN: Contents read/write). Every push asks a
-  human to Approve first.
+• ACC Developer can push the repo (DEVELOPER_GITHUB_TOKEN: Contents + Workflows read/write, Pull requests
+  read/write, Actions read-only). Every push asks a human to Approve first.
+• ACC DevOps, Developer and Tester can read GitHub Actions (CI) runs and their failed steps.
 """
 import asyncio
 import base64
@@ -50,6 +51,47 @@ def _fmt_issue(i: dict) -> str:
     labels = ", ".join(lb["name"] for lb in i.get("labels", [])) or "-"
     ms = (i.get("milestone") or {}).get("title", "-")
     return f"#{i['number']} [{i['state']}] {i['title']}  (labels: {labels}; milestone: {ms})"
+
+
+CI_AGENTS = {"devops", "developer", "tester"}  # read GitHub Actions results (Developer token: Actions read-only)
+
+
+def _ci_tools(token: str) -> list:
+    """Read-only GitHub Actions tools. Workflow files themselves change via git (human-approved push)."""
+
+    @tool("gh_list_workflow_runs", "List recent GitHub Actions (CI) runs: workflow, branch, commit, status and result.",
+          _schema({"branch": {"type": "string"}, "workflow": {"type": "string", "description": "file name, e.g. ci.yml"},
+                   "limit": {"type": "integer", "description": "default 10, max 30"}}, []))
+    async def gh_list_workflow_runs(args):
+        path = f"/repos/{_repo()}/actions/workflows/{args['workflow']}/runs" if args.get("workflow") \
+            else f"/repos/{_repo()}/actions/runs"
+        params = {"per_page": str(min(int(args.get("limit") or 10), 30))}
+        if args.get("branch"):
+            params["branch"] = args["branch"]
+        try:
+            d = await _gh("GET", path, token, params=params)
+        except Exception as e:
+            return _err(str(e))
+        rows = [f"run {r['id']} | {r['name']} | {r['head_branch']} {r['head_sha'][:7]} | {r['status']}"
+                f"/{r.get('conclusion') or '-'} | {r['created_at']} | {r['html_url']}" for r in d.get("workflow_runs", [])]
+        return _ok("\n".join(rows) or "No workflow runs yet.")
+
+    @tool("gh_get_workflow_run", "Show one CI run's jobs and steps, flagging which failed. Use after gh_list_workflow_runs.",
+          _schema({"run_id": {"type": "integer"}}, ["run_id"]))
+    async def gh_get_workflow_run(args):
+        try:
+            d = await _gh("GET", f"/repos/{_repo()}/actions/runs/{args['run_id']}/jobs", token)
+        except Exception as e:
+            return _err(str(e))
+        out = []
+        for j in d.get("jobs", []):
+            out.append(f"job {j['name']}: {j['status']}/{j.get('conclusion') or '-'} {j['html_url']}")
+            for st in j.get("steps", []):
+                mark = "FAILED " if st.get("conclusion") == "failure" else ""
+                out.append(f"  - {mark}{st['name']}: {st.get('conclusion') or st['status']}")
+        return _ok("\n".join(out) or "No jobs.")
+
+    return [gh_list_workflow_runs, gh_get_workflow_run]
 
 
 def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_root: Path):
@@ -256,6 +298,9 @@ def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_r
             return _ok(f"Commented: {c['html_url']}")
 
         tools += [git_push, gh_create_pull_request, gh_comment_pull]
+
+    if agent_key in CI_AGENTS and tokens.get("developer"):
+        tools += _ci_tools(tokens["developer"])
 
     if not tools:
         return None, []

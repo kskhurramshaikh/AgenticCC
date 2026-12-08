@@ -70,8 +70,20 @@ def _is_devops(rel: str) -> bool:
         or p.name.startswith(("Dockerfile", "docker-compose", "compose."))
 
 
+def _is_root_github(path: str) -> bool:
+    """GitHub only runs workflows from the repo root's .github/, which sits outside product/."""
+    try:
+        p = Path(path)
+        p = (PRODUCT_DIR / p).resolve() if not p.is_absolute() else p.resolve()
+        return p.relative_to(PRODUCT_DIR.parent / ".github") is not None
+    except Exception:
+        return False
+
+
 def write_policy(role: str, path: str) -> str:
     """'allow' | 'ask' | 'deny' for a file write by this role."""
+    if role == "devops" and _is_root_github(path):
+        return "allow"  # CI workflows; still reach GitHub only through a human-approved push
     rel = _product_rel(path)
     if rel is None:
         return "ask"

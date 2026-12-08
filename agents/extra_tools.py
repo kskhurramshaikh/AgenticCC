@@ -2,7 +2,7 @@
 • render_diagram (Architect, Product, PM, Documentor): renders Mermaid/PlantUML/C4/BPMN… to SVG in docs/diagrams/
   via the public Kroki service. Mermaid inside Markdown also renders natively on GitHub.
 • External MCP servers: Context7 (up-to-date library docs) for technical agents; Playwright (headless browser)
-  for ACC Tester when Node/npx is installed.
+  for ACC Tester and ACC Designer when Node/npx is installed.
 """
 import os
 import re
@@ -14,9 +14,9 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 
 KROKI = os.getenv("KROKI_URL", "https://kroki.io")
 DIAGRAM_TYPES = ["mermaid", "plantuml", "c4plantuml", "bpmn", "d2", "graphviz", "structurizr", "erd", "excalidraw"]
-DIAGRAM_AGENTS = {"architect", "product", "pm", "documentor"}
-CONTEXT7_AGENTS = {"architect", "developer", "tester", "devops"}
-PLAYWRIGHT_AGENTS = {"tester"}
+DIAGRAM_AGENTS = {"architect", "product", "pm", "documentor", "designer"}
+CONTEXT7_AGENTS = {"architect", "developer", "tester", "devops", "designer"}
+PLAYWRIGHT_AGENTS = {"tester", "designer"}
 
 
 def make_diagram_server(agent_key: str, product_dir: Path):
@@ -65,6 +65,9 @@ def external_servers(agent_key: str) -> tuple[dict, list[str]]:
         servers["context7"] = cfg
         allowed.append("mcp__context7")
     if agent_key in PLAYWRIGHT_AGENTS and os.getenv("PLAYWRIGHT_ENABLED", "1") == "1" and shutil.which("npx"):
-        servers["playwright"] = {"type": "stdio", "command": "npx", "args": ["-y", "@playwright/mcp@latest", "--headless", "--isolated"]}
+        args = ["-y", "@playwright/mcp@latest", "--headless", "--isolated"]
+        if agent_key == "designer":  # desktop-sized screenshots of mockups, saved where share_image can post them
+            args += ["--viewport-size", "1440x900", "--output-dir", "design/screenshots"]
+        servers["playwright"] = {"type": "stdio", "command": "npx", "args": args}
         allowed.append("mcp__playwright")
     return servers, allowed

@@ -10,6 +10,7 @@ You own *what* AgenticCC is and *why*: the vision, scope, users, requirements an
 
 ## Phase 2: Hand to Architecture
 - Brief ACC Architect: *Task for <@architect>:* design the architecture for PRD v1 (`docs/product/prd.md`), with the key constraints, priorities and non-functionals. Answer Architect's product questions quickly.
+- Brief ACC Designer at the same time: *Task for <@designer>:* design the screens, design system and agent conversations for PRD v1, with the personas, key journeys and brand feel. Review the designs against the PRD.
 
 ## Phase 3: Kickoff briefing (with Architect)
 - Together with ACC Architect, brief the humans and the team in #acc-dev on the full scope: problem, users, MVP features, what's out, the architecture at a glance, milestones. Ask ACC PM to turn it into the plan.

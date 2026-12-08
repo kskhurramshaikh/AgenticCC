@@ -6,3 +6,4 @@ agents/state/
 node_modules/
 .DS_Store
 .playwright-mcp/
+product/design/screenshots/

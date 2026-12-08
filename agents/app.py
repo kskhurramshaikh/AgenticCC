@@ -256,7 +256,7 @@ class AgentBot:
             async def approve(tool_name: str, tool_input: dict):
                 return await self.broker.request(channel, thread_ts, tool_name, tool_input)
 
-            slack_srv, slack_names = slack_tools.make_server(self.client, self.spec.key)
+            slack_srv, slack_names = slack_tools.make_server(self.client, self.spec.key, channel, thread_ts, PRODUCT_DIR)
             gh_srv, gh_names = github_tools.make_server(self.spec.key, approve, GITHUB_TOKENS, REPO_ROOT)
             dg_srv, dg_names = extra_tools.make_diagram_server(self.spec.key, PRODUCT_DIR)
             go_srv, go_names = google_tools.make_server(self.spec.key, approve, GOOGLE_AUTH, STATE_DIR)
@@ -295,6 +295,21 @@ class AgentBot:
         log.info("%s online as %s", self.spec.name, self.user_id)
 
 
+async def _start_design_preview() -> None:
+    """Serves ONLY product/design/ on localhost so ACC Designer's browser can open its mockups.
+    (Playwright blocks file:// URLs, and unblocking them would expose every file on this PC.)"""
+    from aiohttp import web
+    design = PRODUCT_DIR / "design"
+    design.mkdir(parents=True, exist_ok=True)
+    port = int(os.getenv("DESIGN_PREVIEW_PORT", "8770"))
+    web_app = web.Application()
+    web_app.router.add_static("/", str(design), show_index=True, follow_symlinks=False)
+    runner = web.AppRunner(web_app, access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port).start()
+    log.info("Design preview: http://127.0.0.1:%s/ (serves product/design only)", port)
+
+
 async def main() -> None:
     roster: dict[str, str] = {}
     bots = [AgentBot(s, roster) for s in SPECS
@@ -304,6 +319,8 @@ async def main() -> None:
     for b in bots:
         await b.start()
     log.info("Team online: %s", ", ".join(b.spec.name for b in bots))
+    if any(b.spec.key == "designer" for b in bots):
+        await _start_design_preview()
     log.info("GitHub tools: %s", ", ".join(GITHUB_TOKENS) or "none (no tokens set)")
     log.info("Google tools (PM: Sheets/Drive/Calendar, Documentor: Sheets/Drive): %s",
              "on" if GOOGLE_AUTH else "off (set GOOGLE_CLIENT_ID/SECRET, run google_auth.py)")

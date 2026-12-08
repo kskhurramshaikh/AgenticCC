@@ -18,6 +18,8 @@ SPECS = [
               "product owner; owns the product vision, scope and requirements (PRD); goes first", OPUS),
     AgentSpec("architect", "ACC Architect",
               "lead architect; owns the agreed architecture (ADRs, CLAUDE.md), assigns and reviews technical work", OPUS),
+    AgentSpec("designer", "ACC Designer",
+              "UI/UX and conversation designer; owns the screens, design system and how the AI agents talk", OPUS),
     AgentSpec("pm", "ACC PM",
               "project manager; owns the plan, GitHub issues/milestones, Slack board, status and risks", SONNET),
     AgentSpec("documentor", "ACC Documentor",

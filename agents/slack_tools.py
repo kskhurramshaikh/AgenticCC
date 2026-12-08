@@ -1,5 +1,7 @@
-"""In-process Slack tools: post to acc-* channels (everyone), Slack Lists (PM), canvases (Documentor, PM)."""
+"""In-process Slack tools: post to acc-* channels (everyone), Slack Lists (PM), canvases (Documentor, PM),
+share_image (Designer: post mockup screenshots into the current thread)."""
 import json
+from pathlib import Path
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
@@ -9,7 +11,12 @@ CANVAS_METHODS = {"canvases.create", "canvases.edit", "canvases.sections.lookup"
                   "conversations.canvases.create"}
 
 
-def make_server(client, agent_key: str):
+IMAGE_AGENTS = {"designer"}
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+
+def make_server(client, agent_key: str, channel: str | None = None, thread_ts: str | None = None,
+                product_dir: Path | None = None):
     """Returns (mcp_server, tool_names) for this agent."""
     channels: dict[str, str] = {}
 
@@ -46,6 +53,31 @@ def make_server(client, agent_key: str):
         return {"content": [{"type": "text", "text": f"Posted to #{name}"}]}
 
     tools = [post_to_channel]
+
+    if agent_key in IMAGE_AGENTS and channel and product_dir:
+        @tool(
+            "share_image",
+            "Post an image file from the product repo (e.g. a Playwright screenshot in design/screenshots/) into "
+            "the current Slack thread so humans can see and react to a design. Images only (png, jpg, gif, webp, svg).",
+            {"type": "object", "properties": {
+                "path": {"type": "string", "description": "file path inside the product repo"},
+                "caption": {"type": "string", "description": "what this shows and what feedback you want"}},
+             "required": ["path", "caption"]},
+        )
+        async def share_image(args):
+            root = product_dir.resolve()
+            p = Path(args["path"])
+            p = (root / p).resolve() if not p.is_absolute() else p.resolve()
+            if not p.is_relative_to(root) or p.suffix.lower() not in IMAGE_TYPES or not p.is_file():
+                return {"content": [{"type": "text", "text": "Refused: only existing image files inside the product repo."}],
+                        "is_error": True}
+            if p.stat().st_size > 15_000_000:
+                return {"content": [{"type": "text", "text": "Image too large (max 15 MB)."}], "is_error": True}
+            await client.files_upload_v2(channel=channel, thread_ts=thread_ts, file=str(p), filename=p.name,
+                                         title=p.stem, initial_comment=args["caption"])
+            return {"content": [{"type": "text", "text": f"Shared {p.relative_to(root).as_posix()} in the thread."}]}
+
+        tools.append(share_image)
 
     if agent_key == "pm":
         @tool(

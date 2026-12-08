@@ -97,6 +97,8 @@ def write_policy(role: str, path: str) -> str:
         return "allow" if rel.startswith("docs/") or rel == "README.md" else "ask"
     if role == "pm":
         return "allow" if rel.startswith("docs/pm/") else "ask"
+    if role == "designer":
+        return "allow" if rel.startswith("design/") else "ask"
     if rel.startswith("docs/"):
         return "ask"  # docs belong to product / documentor / pm / architect
     if role == "developer":

@@ -18,6 +18,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler  # noqa: E402
 from slack_bolt.async_app import AsyncApp  # noqa: E402
 
+import extra_tools  # noqa: E402
 import github_tools  # noqa: E402
 import slack_tools  # noqa: E402
 from agent_runner import PRODUCT_DIR, run_turn  # noqa: E402
@@ -247,12 +248,15 @@ class AgentBot:
 
             slack_srv, slack_names = slack_tools.make_server(self.client, self.spec.key)
             gh_srv, gh_names = github_tools.make_server(self.spec.key, approve, GITHUB_TOKENS, REPO_ROOT)
-            servers = {"slack": slack_srv, **({"github": gh_srv} if gh_srv else {})}
+            dg_srv, dg_names = extra_tools.make_diagram_server(self.spec.key, PRODUCT_DIR)
+            ext_srvs, ext_allowed = extra_tools.external_servers(self.spec.key)
+            servers = {"slack": slack_srv, **({"github": gh_srv} if gh_srv else {}),
+                       **({"diagrams": dg_srv} if dg_srv else {}), **ext_srvs}
 
             ok = True
             try:
                 sid = await run_turn(self.spec, prompt, st.get("session"), post, approve,
-                                     servers, slack_names + gh_names)
+                                     servers, slack_names + gh_names + dg_names + ext_allowed)
                 self.state.set(key, session=sid, last_ts=event["ts"])
             except Exception as e:  # surface failures instead of going silent
                 ok = False

@@ -97,7 +97,43 @@ def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_r
             return _ok("\n".join(f"#{m['number']} {m['title']} — due {m.get('due_on') or '-'}; "
                                  f"open {m['open_issues']}, closed {m['closed_issues']}" for m in ms) or "No milestones.")
 
-        tools += [gh_list_issues, gh_get_issue, gh_list_milestones]
+        @tool("gh_list_pulls", "List pull requests in the AgenticCC repo.",
+              _schema({"state": {"type": "string", "enum": ["open", "closed", "all"]}}, []))
+        async def gh_list_pulls(args):
+            try:
+                prs = await _gh("GET", f"/repos/{_repo()}/pulls", read_token,
+                                params={"state": args.get("state") or "open", "per_page": 50})
+            except Exception as e:
+                return _err(str(e))
+            return _ok("\n".join(f"PR #{p['number']} [{p['state']}] {p['title']} ({p['head']['ref']} → {p['base']['ref']}) "
+                                 f"{p['html_url']}" for p in prs) or "No pull requests.")
+
+        @tool("gh_get_pull", "Read a pull request: description, changed files, reviews and comments.",
+              _schema({"number": {"type": "integer"}}, ["number"]))
+        async def gh_get_pull(args):
+            n = args["number"]
+            try:
+                p = await _gh("GET", f"/repos/{_repo()}/pulls/{n}", read_token)
+                files = await _gh("GET", f"/repos/{_repo()}/pulls/{n}/files", read_token, params={"per_page": 100})
+                reviews = await _gh("GET", f"/repos/{_repo()}/pulls/{n}/reviews", read_token)
+                comments = await _gh("GET", f"/repos/{_repo()}/issues/{n}/comments", read_token)
+            except Exception as e:
+                return _err(str(e))
+            f = "\n".join(f"- {x['filename']} (+{x['additions']}/-{x['deletions']})" for x in files)
+            r = "\n".join(f"- {x['user']['login']}: {x['state']} {x.get('body') or ''}" for x in reviews) or "(none)"
+            c = "\n".join(f"- {x['user']['login']}: {x['body']}" for x in comments) or "(none)"
+            return _ok(f"PR #{n} [{p['state']}] {p['title']}\n{p.get('body') or ''}\n\nFiles:\n{f}\n\nReviews:\n{r}\n\nComments:\n{c}")
+
+        @tool("gh_search_code", "Search code in the AgenticCC repo on GitHub (default branch).",
+              _schema({"query": {"type": "string"}}, ["query"]))
+        async def gh_search_code(args):
+            try:
+                res = await _gh("GET", "/search/code", read_token, params={"q": f"{args['query']} repo:{_repo()}", "per_page": 30})
+            except Exception as e:
+                return _err(str(e))
+            return _ok("\n".join(i["path"] for i in res.get("items", [])) or "No matches.")
+
+        tools += [gh_list_issues, gh_get_issue, gh_list_milestones, gh_list_pulls, gh_get_pull, gh_search_code]
 
     if agent_key == "pm" and tokens.get("pm"):
         pm = tokens["pm"]
@@ -152,7 +188,19 @@ def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_r
                 return _err(str(e))
             return _ok(f"Created milestone #{m['number']} {m['title']}")
 
-        tools += [gh_create_issue, gh_update_issue, gh_comment_issue, gh_create_milestone]
+        @tool("gh_create_label", "Create a label (e.g. owner:developer, priority:p1, phase:2). color is hex without #.",
+              _schema({"name": {"type": "string"}, "color": {"type": "string"}, "description": {"type": "string"}}, ["name"]))
+        async def gh_create_label(args):
+            payload = {"name": args["name"], "color": args.get("color") or "ededed"}
+            if args.get("description"):
+                payload["description"] = args["description"]
+            try:
+                await _gh("POST", f"/repos/{_repo()}/labels", pm, payload)
+            except Exception as e:
+                return _err(str(e))
+            return _ok(f"Created label {args['name']}")
+
+        tools += [gh_create_issue, gh_update_issue, gh_comment_issue, gh_create_milestone, gh_create_label]
 
     if agent_key == "developer" and tokens.get("developer"):
         dev = tokens["developer"]
@@ -182,7 +230,29 @@ def make_server(agent_key: str, approve: Approve, tokens: dict[str, str], repo_r
             code, out = await _git("push", "origin", f"HEAD:{branch}", env=env)
             return (_ok if code == 0 else _err)(f"git push exit {code}\n{out[-3000:]}")
 
-        tools.append(git_push)
+        @tool("gh_create_pull_request", "Open a pull request from a pushed branch into main (or another base). "
+              "Reference issues in the body (e.g. 'Closes #12').",
+              _schema({"title": {"type": "string"}, "head": {"type": "string"}, "base": {"type": "string"},
+                       "body": {"type": "string"}, "draft": {"type": "boolean"}}, ["title", "head", "body"]))
+        async def gh_create_pull_request(args):
+            payload = {"title": args["title"], "head": args["head"], "base": args.get("base") or "main",
+                       "body": args["body"], "draft": bool(args.get("draft"))}
+            try:
+                p = await _gh("POST", f"/repos/{_repo()}/pulls", dev, payload)
+            except Exception as e:
+                return _err(str(e))
+            return _ok(f"Opened PR #{p['number']}: {p['html_url']}")
+
+        @tool("gh_comment_pull", "Comment on a pull request (e.g. answer review feedback).",
+              _schema({"number": {"type": "integer"}, "body": {"type": "string"}}, ["number", "body"]))
+        async def gh_comment_pull(args):
+            try:
+                c = await _gh("POST", f"/repos/{_repo()}/issues/{args['number']}/comments", dev, {"body": args["body"]})
+            except Exception as e:
+                return _err(str(e))
+            return _ok(f"Commented: {c['html_url']}")
+
+        tools += [git_push, gh_create_pull_request, gh_comment_pull]
 
     if not tools:
         return None, []

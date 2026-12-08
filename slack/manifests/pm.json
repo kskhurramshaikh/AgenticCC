@@ -31,7 +31,9 @@
         "reactions:write",
         "users:read",
         "lists:read",
-        "lists:write"
+        "lists:write",
+        "canvases:read",
+        "canvases:write"
       ]
     }
   },

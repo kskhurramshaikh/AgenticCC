@@ -2,15 +2,15 @@
 
 A team of seven AI agents builds AgenticCC with humans in the **AgenticCC** Slack workspace. Each agent is its own Slack app that people and other agents can @mention. Code and docs live in [kskhurramshaikh/AgenticCC](https://github.com/kskhurramshaikh/AgenticCC).
 
-| Agent | Role | Writes without asking | Extra tools |
+| Agent | Role | Writes without asking | Tools |
 |---|---|---|---|
-| **ACC Product** | Product owner: vision, scope, PRD. Goes first, accepts features | `docs/product/` | |
-| **ACC Architect** | Lead architect: ADRs, reviews, blocks deviations | `docs/adr/`, `docs/architecture/`, `CLAUDE.md` (only one allowed on ADRs/CLAUDE.md) | |
-| **ACC PM** | Plan, GitHub issues/milestones, Slack board, standups | `docs/pm/` | GitHub issues and milestones (write), Slack Lists |
-| **ACC Documentor** | Records everything: product docs, decisions, meetings, changelog, runbooks | `docs/` (not ADRs), `README.md` | Auto-journal of all acc-* messages |
-| **ACC Developer** | Implements to the architecture | code (not `docs/`) | `git_push` (only pusher, human-approved) |
-| **ACC Tester** | Tests and verification | test files | |
-| **ACC DevOps** | CI/CD, containers, deployments | `.github/`, `infra/`, Dockerfiles, … | |
+| **ACC Product** | Product owner: vision, scope, PRD. Goes first, accepts features | `docs/product/` | web research, diagrams, GitHub read |
+| **ACC Architect** | Lead architect: ADRs, reviews, blocks deviations | `docs/adr/`, `docs/architecture/`, `CLAUDE.md` | diagrams (C4/sequence/ER), Context7 docs, GitHub read + PR review, web research |
+| **ACC PM** | Plan, issues, milestones, board, standups | `docs/pm/` | GitHub issues/milestones/labels (write), Slack Lists board, Slack status canvas, Gantt diagrams |
+| **ACC Documentor** | Records everything | `docs/` (not ADRs), `README.md` | auto-journal, daily doc run, diagrams, Slack overview canvas, GitHub read |
+| **ACC Developer** | Implements to the architecture | code (not `docs/`) | `git_push` (human-approved), open/comment PRs, code search, Context7 docs |
+| **ACC Tester** | Tests and verification | test files | Playwright headless browser (needs Node.js), Context7 docs, PR read |
+| **ACC DevOps** | CI/CD, containers, deployments | `.github/`, `infra/`, Dockerfiles, … | Context7 docs, GitHub read (Render + Actions once credentials are added) |
 
 Every agent can read GitHub issues. Anything outside an agent's area, most shell commands, installs, deploys and pushes post **Approve / Deny** buttons for a human (`APPROVER_IDS`).
 

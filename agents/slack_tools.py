@@ -1,10 +1,12 @@
-"""In-process Slack tools: post to acc-* channels (everyone), Slack Lists board (ACC PM only)."""
+"""In-process Slack tools: post to acc-* channels (everyone), Slack Lists (PM), canvases (Documentor, PM)."""
 import json
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 LISTS_METHODS = {"slackLists.create", "slackLists.update", "slackLists.items.create", "slackLists.items.update",
                  "slackLists.items.list", "slackLists.items.info", "slackLists.items.delete", "slackLists.access.set"}
+CANVAS_METHODS = {"canvases.create", "canvases.edit", "canvases.sections.lookup", "canvases.access.set",
+                  "conversations.canvases.create"}
 
 
 def make_server(client, agent_key: str):
@@ -66,6 +68,34 @@ def make_server(client, agent_key: str):
                     "is_error": not (isinstance(data, dict) and data.get("ok"))}
 
         tools.append(slack_lists)
+
+    if agent_key in ("documentor", "pm"):
+        @tool(
+            "slack_canvas",
+            "Create or edit Slack canvases (living docs inside Slack, e.g. a pinned 'AgenticCC Overview' or "
+            "'Project Status' canvas). Allowed: " + ", ".join(sorted(CANVAS_METHODS)) + ". args_json is the "
+            "method's JSON arguments; document_content uses {\"type\": \"markdown\", \"markdown\": \"...\"}. "
+            "Keep the canvas IDs you create in your docs so you can update them later.",
+            {"method": str, "args_json": str},
+        )
+        async def slack_canvas(args):
+            method = args["method"]
+            if method not in CANVAS_METHODS:
+                return {"content": [{"type": "text", "text": f"Refused: {method} not allowed"}], "is_error": True}
+            try:
+                payload = json.loads(args.get("args_json") or "{}")
+                if method == "conversations.canvases.create":
+                    cid = payload.get("channel_id", "")
+                    if not cid.startswith("C"):
+                        payload["channel_id"] = await resolve(cid.lstrip("#")) or cid
+                resp = await client.api_call(method, json=payload)
+                data = resp.data
+            except Exception as e:
+                data = getattr(getattr(e, "response", None), "data", None) or {"error": str(e)}
+            return {"content": [{"type": "text", "text": json.dumps(data)[:8000]}],
+                    "is_error": not (isinstance(data, dict) and data.get("ok"))}
+
+        tools.append(slack_canvas)
 
     return (create_sdk_mcp_server(name="slack", version="1.0.0", tools=tools),
             [f"mcp__slack__{t.name}" for t in tools])

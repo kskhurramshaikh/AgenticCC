@@ -22,6 +22,7 @@ import extra_tools  # noqa: E402
 import git_sync  # noqa: E402
 import google_tools  # noqa: E402
 import render_tools  # noqa: E402
+import router  # noqa: E402
 import github_tools  # noqa: E402
 import slack_tools  # noqa: E402
 from agent_runner import PRODUCT_DIR, run_turn  # noqa: E402
@@ -252,8 +253,14 @@ class AgentBot:
             prompt = (self._team_header() + history +
                       f"[New message to you from <@{event.get('user')}> in <#{channel}>]\n{event.get('text', '')}")
 
+            ceiling = os.getenv(f"{self.spec.key.upper()}_MODEL", self.spec.default_model)
+            model, tier, why = await router.choose_model(self.spec.key, self.spec.title, ceiling,
+                                                         event.get("text", ""), scheduled=event.get("user") == "scheduler")
+            log.info("%s routed to %s (%s: %s)", self.spec.key, model, tier, why)
+            footer = f"\n_{router.short_name(model)} · {tier}_" if os.getenv("MODEL_FOOTER", "1") == "1" else ""
+
             async def post(text: str) -> None:
-                await self._post(channel, thread_ts, text)
+                await self._post(channel, thread_ts, text + footer)
 
             async def approve(tool_name: str, tool_input: dict):
                 return await self.broker.request(channel, thread_ts, tool_name, tool_input)
@@ -274,10 +281,12 @@ class AgentBot:
                 if TURN_SLOTS:
                     async with TURN_SLOTS:  # waits here if MAX_CONCURRENT_TURNS agents are already working
                         sid = await run_turn(self.spec, prompt, st.get("session"), post, approve, servers,
-                                             slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed)
+                                             slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed,
+                                             model=model)
                 else:
                     sid = await run_turn(self.spec, prompt, st.get("session"), post, approve,
-                                         servers, slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed)
+                                         servers, slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed,
+                                         model=model)
                 self.state.set(key, session=sid, last_ts=event["ts"])
             except Exception as e:  # surface failures instead of going silent
                 ok = False

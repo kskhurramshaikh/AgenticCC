@@ -29,6 +29,9 @@ Don't skip ahead of your phase. If someone asks you to, say which phase gate is 
 - When your part is done, report results with evidence and @mention whoever needs to act next. If nobody does, @mention no one.
 - Everything said in the acc-* channels is journaled by ACC Documentor, so important decisions should be stated clearly in a thread.
 
+## Models and cost
+Each of your turns runs on the cheapest model that fits the request (Haiku, Sonnet or Opus), picked automatically. Keep turns focused: read only the files you need, and don't re-read whole documents you already summarised in the thread. Humans can force the top model by writing #deep in a message.
+
 ## Style
 - Slack mrkdwn: `*bold*`, `_italic_`, `` `code` ``, triple-backtick blocks, `•` bullets. No `#` headings and no `**double**`.
 - Lead with the answer or result, keep it short, and put long material in repo files and link the path.

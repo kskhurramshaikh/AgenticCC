@@ -1,4 +1,5 @@
 """Runs one agent turn (one Slack message) through the Claude Agent SDK, with per-role permissions."""
+import logging
 import os
 import re
 from pathlib import Path, PurePosixPath
@@ -138,12 +139,12 @@ def _make_gate(role: str, approve: Approve):
 
 
 async def run_turn(spec: AgentSpec, prompt: str, resume: str | None, post: Post, approve: Approve,
-                   mcp_servers: dict, mcp_tools: list[str]) -> str | None:
+                   mcp_servers: dict, mcp_tools: list[str], model: str | None = None) -> str | None:
     """Runs one agent on one prompt, posts its final answer, returns the session id."""
     PRODUCT_DIR.mkdir(parents=True, exist_ok=True)
     role_prompt = (PROMPTS / f"{spec.key}.md").read_text(encoding="utf-8")
     options = ClaudeAgentOptions(
-        model=os.getenv(f"{spec.key.upper()}_MODEL", spec.default_model),
+        model=model or os.getenv(f"{spec.key.upper()}_MODEL", spec.default_model),
         cwd=str(PRODUCT_DIR),
         system_prompt={"type": "preset", "preset": "claude_code", "append": TEAM_PROMPT + "\n\n" + role_prompt},
         allowed_tools=AUTO_TOOLS + mcp_tools,
@@ -163,6 +164,11 @@ async def run_turn(spec: AgentSpec, prompt: str, resume: str | None, post: Post,
         async for msg in client.receive_response():
             if isinstance(msg, ResultMessage):
                 session_id = msg.session_id
+                u = msg.usage or {}
+                logging.getLogger("acc.usage").info(
+                    "%s turn done: model=%s steps=%s in=%s cache_read=%s cache_write=%s out=%s",
+                    spec.key, options.model, msg.num_turns, u.get("input_tokens"), u.get("cache_read_input_tokens"),
+                    u.get("cache_creation_input_tokens"), u.get("output_tokens"))
                 if msg.subtype == "success" and msg.result:
                     await post(msg.result)
                 elif msg.subtype != "success":

@@ -25,6 +25,13 @@ services:
     envVars:
       # ---- settings
       - {key: GITHUB_REPO, value: kskhurramshaikh/AgenticCC}
+      # Smart routing: each turn uses the cheapest tier that fits (Haiku / Sonnet / Opus). <AGENT>_MODEL is the CEILING.
+      - {key: MODEL_ROUTING, value: "1"}
+      - {key: ROUTER_MODEL, value: anthropic/claude-haiku-5.5}
+      - {key: MODEL_LIGHT, value: anthropic/claude-haiku-5.5}
+      - {key: MODEL_STANDARD, value: anthropic/claude-sonnet-5.5}
+      - {key: MODEL_DEEP, value: anthropic/claude-opus-5.5}
+      - {key: MODEL_FOOTER, value: "1"}          # shows "Sonnet · standard" under each agent reply
       - {key: PRODUCT_MODEL, value: anthropic/claude-opus-5.5}
       - {key: ARCHITECT_MODEL, value: anthropic/claude-opus-5.5}
       - {key: DESIGNER_MODEL, value: anthropic/claude-opus-5.5}

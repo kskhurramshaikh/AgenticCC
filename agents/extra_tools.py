@@ -6,6 +6,7 @@
 """
 import os
 import re
+import shlex
 import shutil
 from pathlib import Path
 
@@ -64,10 +65,12 @@ def external_servers(agent_key: str) -> tuple[dict, list[str]]:
             cfg["headers"] = {"CONTEXT7_API_KEY": os.environ["CONTEXT7_API_KEY"]}
         servers["context7"] = cfg
         allowed.append("mcp__context7")
-    if agent_key in PLAYWRIGHT_AGENTS and os.getenv("PLAYWRIGHT_ENABLED", "1") == "1" and shutil.which("npx"):
-        args = ["-y", "@playwright/mcp@latest", "--headless", "--isolated"]
+    pw_cmd = os.getenv("PLAYWRIGHT_MCP_CMD")  # e.g. "playwright-mcp" (pinned, in the Render image); default: npx
+    if agent_key in PLAYWRIGHT_AGENTS and os.getenv("PLAYWRIGHT_ENABLED", "1") == "1" and (pw_cmd or shutil.which("npx")):
+        command, args = (pw_cmd, []) if pw_cmd else ("npx", ["-y", "@playwright/mcp@latest"])
+        args += ["--headless", "--isolated"] + shlex.split(os.getenv("PLAYWRIGHT_EXTRA_ARGS", ""))
         if agent_key == "designer":  # desktop-sized screenshots of mockups, saved where share_image can post them
             args += ["--viewport-size", "1440x900", "--output-dir", "design/screenshots"]
-        servers["playwright"] = {"type": "stdio", "command": "npx", "args": args}
+        servers["playwright"] = {"type": "stdio", "command": command, "args": args}
         allowed.append("mcp__playwright")
     return servers, allowed

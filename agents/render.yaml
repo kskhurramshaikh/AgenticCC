@@ -1,0 +1,79 @@
+# Render Blueprint for the AgenticCC AGENT TEAM (not the product; the product's Blueprint is product/render.yaml).
+# Background worker: no public URL. Slack uses outbound Socket Mode connections, so nothing needs to be exposed.
+# Named without the "acc-" prefix on purpose, so ACC DevOps's Render tools can never touch its own runtime.
+services:
+  - type: worker
+    name: agenticcc-agents
+    runtime: docker
+    plan: standard            # 1 CPU / 2 GB RAM. Background workers have no free plan.
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./agents/Dockerfile
+    dockerContext: ./agents
+    autoDeploy: true
+    buildFilter:              # redeploy only when the runtime itself changes, never for docs or product code
+      paths:
+        - agents/*.py
+        - agents/prompts/**
+        - agents/requirements.txt
+        - agents/Dockerfile
+        - agents/render_start.sh
+    disk:
+      name: agenticcc-data
+      mountPath: /var/data    # repo clone, agents/state, Claude session history
+      sizeGB: 5
+    envVars:
+      # ---- settings
+      - {key: GITHUB_REPO, value: kskhurramshaikh/AgenticCC}
+      - {key: PRODUCT_MODEL, value: anthropic/claude-opus-5.5}
+      - {key: ARCHITECT_MODEL, value: anthropic/claude-opus-5.5}
+      - {key: DESIGNER_MODEL, value: anthropic/claude-opus-5.5}
+      - {key: PM_MODEL, value: anthropic/claude-sonnet-5.5}
+      - {key: DOCUMENTOR_MODEL, value: anthropic/claude-sonnet-5.5}
+      - {key: DEVELOPER_MODEL, value: anthropic/claude-sonnet-5.5}
+      - {key: TESTER_MODEL, value: anthropic/claude-sonnet-5.5}
+      - {key: DEVOPS_MODEL, value: anthropic/claude-sonnet-5.5}
+      - {key: ANTHROPIC_DEFAULT_HAIKU_MODEL, value: anthropic/claude-haiku-5.5}
+      - {key: ANTHROPIC_API_KEY, value: ""}
+      - {key: CONTEXT7_ENABLED, value: "1"}
+      - {key: PLAYWRIGHT_ENABLED, value: "1"}
+      - {key: KROKI_URL, value: https://kroki.io}
+      - {key: GIT_SYNC_INTERVAL, value: "300"}
+      - {key: GIT_AUTO_PUSH_DOCS, value: "1"}
+      - {key: GIT_AUTO_PUSH_CODE, value: "0"}
+      - {key: SCHEDULE_TZ, value: Asia/Karachi}
+      - {key: DOC_RUN_TIME, value: "21:00"}
+      - {key: PM_STANDUP_TIME, value: "10:00"}
+      - {key: APPROVER_IDS, value: U0CQ6QDL3JA}
+      - {key: APPROVAL_TIMEOUT, value: "1800"}
+      - {key: MAX_BOT_HOPS, value: "8"}
+      - {key: MAX_TURNS, value: "80"}
+      - {key: MAX_CONCURRENT_TURNS, value: "3"}   # agents working at the same time; more wait their turn
+      - {key: RENDER_WORKSPACE_ID, value: tea-d4n9h03uibrs7397u8tg}
+      - {key: RENDER_SERVICE_PREFIX, value: acc-}
+      - {key: DESIGN_PREVIEW_PORT, value: "8770"}
+      # ---- secrets: entered once at approval / in the Render dashboard, never stored in git
+      - {key: OPENROUTER_API_KEY, sync: false}
+      - {key: PRODUCT_SLACK_BOT_TOKEN, sync: false}
+      - {key: PRODUCT_SLACK_APP_TOKEN, sync: false}
+      - {key: ARCHITECT_SLACK_BOT_TOKEN, sync: false}
+      - {key: ARCHITECT_SLACK_APP_TOKEN, sync: false}
+      - {key: DESIGNER_SLACK_BOT_TOKEN, sync: false}
+      - {key: DESIGNER_SLACK_APP_TOKEN, sync: false}
+      - {key: PM_SLACK_BOT_TOKEN, sync: false}
+      - {key: PM_SLACK_APP_TOKEN, sync: false}
+      - {key: DOCUMENTOR_SLACK_BOT_TOKEN, sync: false}
+      - {key: DOCUMENTOR_SLACK_APP_TOKEN, sync: false}
+      - {key: DEVELOPER_SLACK_BOT_TOKEN, sync: false}
+      - {key: DEVELOPER_SLACK_APP_TOKEN, sync: false}
+      - {key: TESTER_SLACK_BOT_TOKEN, sync: false}
+      - {key: TESTER_SLACK_APP_TOKEN, sync: false}
+      - {key: DEVOPS_SLACK_BOT_TOKEN, sync: false}
+      - {key: DEVOPS_SLACK_APP_TOKEN, sync: false}
+      - {key: DEVELOPER_GITHUB_TOKEN, sync: false}
+      - {key: PM_GITHUB_TOKEN, sync: false}
+      - {key: PM_PROJECTS_GITHUB_TOKEN, sync: false}
+      - {key: GOOGLE_CLIENT_ID, sync: false}
+      - {key: GOOGLE_CLIENT_SECRET, sync: false}
+      - {key: GOOGLE_REFRESH_TOKEN, sync: false}
+      - {key: RENDER_API_KEY, sync: false}

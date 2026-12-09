@@ -36,6 +36,8 @@ STATE_DIR.mkdir(exist_ok=True)
 APPROVERS = {u.strip() for u in os.getenv("APPROVER_IDS", "").split(",") if u.strip()}
 APPROVAL_TIMEOUT = int(os.getenv("APPROVAL_TIMEOUT", "1800"))
 MAX_BOT_HOPS = int(os.getenv("MAX_BOT_HOPS", "8"))
+_MAX_TURNS_AT_ONCE = int(os.getenv("MAX_CONCURRENT_TURNS", "0"))  # 0 = unlimited (local); set on Render
+TURN_SLOTS = asyncio.Semaphore(_MAX_TURNS_AT_ONCE) if _MAX_TURNS_AT_ONCE > 0 else None
 TZ = ZoneInfo(os.getenv("SCHEDULE_TZ", "Asia/Karachi"))
 REPO_ROOT = PRODUCT_DIR.parent
 JOURNAL_DIR = PRODUCT_DIR / "docs" / "journal"
@@ -269,8 +271,13 @@ class AgentBot:
 
             ok = True
             try:
-                sid = await run_turn(self.spec, prompt, st.get("session"), post, approve,
-                                     servers, slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed)
+                if TURN_SLOTS:
+                    async with TURN_SLOTS:  # waits here if MAX_CONCURRENT_TURNS agents are already working
+                        sid = await run_turn(self.spec, prompt, st.get("session"), post, approve, servers,
+                                             slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed)
+                else:
+                    sid = await run_turn(self.spec, prompt, st.get("session"), post, approve,
+                                         servers, slack_names + gh_names + dg_names + go_names + rd_names + ext_allowed)
                 self.state.set(key, session=sid, last_ts=event["ts"])
             except Exception as e:  # surface failures instead of going silent
                 ok = False
@@ -328,10 +335,10 @@ async def main() -> None:
              "on" if RENDER else "off (set RENDER_API_KEY and RENDER_WORKSPACE_ID)")
     import shutil
     if os.getenv("PLAYWRIGHT_ENABLED", "1") == "1":
-        if shutil.which("npx"):
-            log.info("Tester browser (Playwright): on")
+        if os.getenv("PLAYWRIGHT_MCP_CMD") or shutil.which("npx"):
+            log.info("Browser for Tester and Designer (Playwright): on")
         else:
-            log.warning("Tester browser (Playwright): OFF. Node.js/npx not found. Install Node.js LTS "
+            log.warning("Browser for Tester and Designer (Playwright): OFF. Node.js/npx not found. Install Node.js LTS "
                         "(winget install OpenJS.NodeJS.LTS), then run: npx -y playwright install chromium")
     by_key = {b.spec.key: b for b in bots}
     jobs = []

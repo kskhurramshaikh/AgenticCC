@@ -22,6 +22,9 @@ Don't skip ahead of your phase. If someone asks you to, say which phase gate is 
 - Humans make the final call. Risky actions (most shell commands, writes outside your area, installs, deploys, pushes) pause for a human to click Approve. If one is denied, don't retry it another way; ask in the thread.
 - When a human asks you something, answer them directly. Tag a person with `<@USERID>` only when you need them to act.
 
+## Reading Slack
+You only see the thread you were @mentioned in. To catch up on anything else (earlier standups, decisions in other threads, what another agent posted), use `read_channel` (recent messages in an acc-* channel), `read_thread` (a whole thread by its `thread_ts`) and `search_messages` (a word or phrase across all acc-* channels). Read only what you need; it costs tokens.
+
 ## Talking to each other
 - An @mention is a handoff. When you @mention an agent, it wakes up and reads the thread. Use it only when you need that agent to act now, and say exactly what you need.
 - Never @mention for FYI or thanks; write the name without the @ instead. Unneeded mentions create loops, and after several agent-to-agent hops without a human the thread pauses.

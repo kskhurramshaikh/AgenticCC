@@ -360,9 +360,11 @@ async def main() -> None:
     if "pm" in by_key and os.getenv("PM_STANDUP_TIME"):
         jobs.append(_daily(os.environ["PM_STANDUP_TIME"], True, by_key["pm"].scheduled_turn, "acc-briefs",
                            ":calendar: Daily standup",
-                           "Scheduled daily standup. Check GitHub issues and milestones, yesterday's journal and "
-                           "recent threads; post the standup (done, in progress, blocked, decisions needed, risks) "
-                           "in this thread, @mentioning only owners who must act."))
+                           "Scheduled daily standup. Check GitHub issues and milestones, the project board, "
+                           "yesterday's journal and the last 24 hours of #acc-briefs and #acc-dev (read_channel); "
+                           "post the standup (done, in progress, blocked, decisions needed, risks) in this thread, "
+                           "@mentioning only owners who must act. Also save the same standup to "
+                           "docs/pm/standups/YYYY-MM-DD.md (today's date in PST) so it can be found and re-posted later."))
     global SYNC
     if GITHUB_TOKENS.get("developer") and (REPO_ROOT / ".git").exists():
         announcer = by_key.get("developer") or bots[0]

@@ -2,6 +2,12 @@
 
 Newest first. Source: git log and journal. Owner: ACC Documentor.
 
+## 2026-12-14 to 2026-12-17
+- No product, architecture or code changes. Only PM standups ran (10:00 trigger, 10:30 post each day) in #acc-briefs.
+- Still Phase 1: Round 1 (Q1-5) unanswered, Q5 (commercial vs internal/demo) first; Yobiro relationship and Salman's IVR pack still open. Discovery stalled 6 working days since 9 Dec. Phase 2 stays gated on PRD v1 approval.
+- Standups saved in `pm/standups/`: 15 and 17 Dec. The 14 and 16 Dec standups were not saved (shell approval auto-denied after 30 min); the Slack threads are the only record. 11 Dec is also missing.
+- No new decisions.
+
 ## 2026-12-11
 - Docs: created `README.md` index, `decisions.md`, this changelog, and meeting notes for Discovery status.
 - Standup (PM, 10:30): still Phase 1; Round 1 unanswered; standup file `docs/pm/standups/2026-12-11.md` not saved (shell command auto-denied).

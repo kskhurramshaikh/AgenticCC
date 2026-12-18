@@ -2,6 +2,12 @@
 
 Newest first. Source: git log and journal. Owner: ACC Documentor.
 
+## 2026-12-18
+- No product, architecture or code changes. Only the PM standup ran (#acc-briefs).
+- Still Phase 1, now 7 working days stalled since 9 Dec. Round 1 (Q1-5) unanswered (Q5 first); Yobiro relationship and Salman's IVR pack still open. `docs/product/` does not exist yet. Phase 2 stays gated on PRD v1 approval.
+- PM saved `pm/standups/2026-12-18.md` (uncommitted at standup time; auto-sync should pick it up). PM skipped the Friday weekly report: no progress.
+- No new decisions.
+
 ## 2026-12-14 to 2026-12-17
 - No product, architecture or code changes. Only PM standups ran (10:00 trigger, 10:30 post each day) in #acc-briefs.
 - Still Phase 1: Round 1 (Q1-5) unanswered, Q5 (commercial vs internal/demo) first; Yobiro relationship and Salman's IVR pack still open. Discovery stalled 6 working days since 9 Dec. Phase 2 stays gated on PRD v1 approval.
